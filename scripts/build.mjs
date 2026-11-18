@@ -127,7 +127,7 @@ const cfHeaders = `/index.html
 fs.writeFileSync(path.join(PUB_DIR, '_headers'), cfHeaders, 'utf8');
 
 // 7. Static SEO Pre-rendering for Products (/p/:id/) & Topics (/t/:slug/) + Deterministic Sitemap
-const siteUrl = (process.env.SITE_URL || 'https://liwujian.com').replace(/\/+$/, '');
+const siteUrl = (process.env.SITE_URL || 'https://liwujian.pages.dev').replace(/\/+$/, '');
 const lastMod = (catalog.siteMeta && catalog.siteMeta.updatedAt) || '2026-11-18';
 const pubProducts = catalog.products.filter(p => p.published !== false);
 const sitemapUrls = [`  <url><loc>${siteUrl}/</loc><lastmod>${lastMod}</lastmod><priority>1.0</priority></url>`];
