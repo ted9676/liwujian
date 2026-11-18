@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>理物间 — 理顺空间，也挑好礼</title>
+  <meta name="description" content="理物间精选日常收纳好物与生活美学礼物，标明免卷尺尺寸参照、打理成本与买前留意事项，支持一键生成隐藏价格的朋友自选礼单。" />
+  <meta name="keywords" content="理物间,家居收纳,租房改造,桌面理线,窄缝收纳,乔迁礼物,伴手礼,好物清单" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="理物间" />
+  <meta property="og:title" content="理物间 — 理顺空间，也挑好礼" />
+  <meta property="og:description" content="理物间精选日常收纳好物与生活美学礼物，标明免卷尺尺寸参照、打理成本与买前留意事项，支持一键生成隐藏价格的朋友自选礼单。" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="theme-color" content="#FAF7F2" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./assets/main.5c84e399.css" />
+</head>
+<body>
+  <div id="app">
+    <noscript>
+      <div style="max-width:640px;margin:48px auto;padding:24px;font-family:sans-serif;line-height:1.7">
+        <h1>理物间 — 理顺空间，也挑好礼</h1>
+        <p>理物间精选日常收纳好物与生活美学礼物，标明免卷尺尺寸参照、打理成本与买前留意事项，支持一键生成隐藏价格的朋友自选礼单。</p>
+        <p>请开启浏览器的 JavaScript 以浏览完整好物清单、场景方案与礼单生成功能。</p>
+      </div>
+    </noscript>
+  </div>
+
+  <!-- 心愿清单抽屉 -->
+  <div class="drawer-mask" id="drawerMask" onclick="toggleDrawer(false)"></div>
+  <aside class="drawer" id="drawer" aria-label="心愿清单">
+    <div class="drawer-head">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <b class="serif" style="font-size:18px">心愿清单</b>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" onclick="clearCart()">清空</button>
+          <button class="btn sm" onclick="toggleDrawer(false)">收起 ✕</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:12px;color:var(--mute);flex-shrink:0">清单名</span>
+        <input id="listTitleInput" value="我的日常整理与心意礼单" oninput="state.listTitle=this.value;state.customTitleEdited=true;savePersisted()" style="flex:1;padding:6px 10px;border:1px solid var(--line-dark);border-radius:8px;font-size:12.5px;background:var(--bg)" />
+      </div>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot" id="drawerFoot"></div>
+  </aside>
+
+  <!-- 通用模态弹窗 -->
+  <div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()">
+    <div class="modal" id="modalBody"></div>
+  </div>
+
+  <!-- 轻提示 -->
+  <div class="toast" id="toast"></div>
+
+  <script src="./assets/catalog.9d6541a3.js"></script>
+  <script src="./assets/app.965150d2.js"></script>
+</body>
+</html>

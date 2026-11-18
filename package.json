@@ -1,0 +1,17 @@
+{
+  "name": "liwujian",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "理物间 — 家居收纳与生活美学好物导购站（Cloudflare Pages + 飞书多维表格驱动）",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/build.mjs && node scripts/dev-server.mjs",
+    "build": "node scripts/build.mjs",
+    "sync:feishu": "node scripts/sync-feishu.mjs && node scripts/build.mjs",
+    "export:csv": "node scripts/export-feishu-csv.mjs",
+    "test": "node scripts/test-prod.mjs"
+  }
+}

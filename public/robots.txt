@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://liwujian.com/sitemap.xml

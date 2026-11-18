@@ -1,0 +1,54 @@
+name: Sync Feishu Bitable Catalog
+
+on:
+  # 1. 支持在 GitHub 网页 Actions 标签页手动点一下「Run workflow」立即同步飞书最新数据
+  workflow_dispatch:
+  # 2. 支持飞书多维表格自动化 Webhook 实时触发
+  repository_dispatch:
+    types: [feishu-updated]
+  # 3. 每日北京时间早上 06:00 自动巡检同步
+  schedule:
+    - cron: '0 22 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Pull latest catalog from Feishu Bitable & validate build
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_BITABLE_TOKEN: ${{ secrets.FEISHU_BITABLE_TOKEN }}
+          FEISHU_TABLE_PRODUCTS: ${{ secrets.FEISHU_TABLE_PRODUCTS }}
+          FEISHU_TABLE_TOPICS: ${{ secrets.FEISHU_TABLE_TOPICS }}
+          FEISHU_TABLE_AVOID: ${{ secrets.FEISHU_TABLE_AVOID }}
+        run: |
+          if [ -z "$FEISHU_APP_ID" ]; then
+            echo "尚未在 GitHub Secrets 配置 FEISHU_APP_ID，跳过同步。"
+            exit 0
+          fi
+          node scripts/sync-feishu.mjs
+          node scripts/build.mjs
+
+      - name: Commit updated catalog (triggers Cloudflare Pages auto-deploy)
+        run: |
+          git config user.name "liwujian-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add src/data/catalog.json public functions/_data
+          if git diff --staged --quiet; then
+            echo "飞书表格内容无变化，无需重新发布。"
+          else
+            git commit -m "chore(data): sync latest catalog from Feishu Bitable"
+            git push
+          fi
