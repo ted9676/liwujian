@@ -139,6 +139,7 @@ const state = {
   customTitleEdited: persisted.customTitleEdited,
   lastListHash: '#/',
   shareTpl: 'self', // 'self' | 'rental' | 'gift'
+  heroVibe: 'day',  // 'day' | 'night'
   activeSpot: 'h1',
   // Scene Atlas state (#/issues)
   issueEngine: 'all', // 'all' | 'order' | 'mood'
@@ -313,20 +314,25 @@ function renderProductCard(p, roleBadge, opts) {
     ? `<button class="pcard-check ${isTopicChecked?'':'off'}" title="家里已有此单品可点击剔除，不计入上方整组预算" onclick="toggleTopicItem('${esc(topicSlug)}','${p.id}')">${isTopicChecked ? '✓ 包含此件' : '已剔除（已有）'}</button>`
     : (roleBadge ? `<span class="pcard-role">${esc(roleBadge)}</span>` : '');
 
+  const eyebrowTxt = isMood
+    ? `🕯️ ${esc(p.cat)} · 日常回血`
+    : `📦 ${esc(p.cat)} · 顺手理顺`;
+
   return `
-  <article class="pcard ${!isTopicChecked?'topic-off':''}" onclick="onCardClick(event, '${p.id}')">
+  <article class="pcard ${isMood?'mood-card':''} ${!isTopicChecked?'topic-off':''}" onclick="onCardClick(event, '${p.id}')">
     <div class="pcard-media-wrap">
       <a href="#/product/${p.id}">
-        <img src="${p.img}" alt="${esc(p.nm)}" loading="lazy" onerror="this.onerror=null;this.src=fallbackSvg('${esc(p.nm.slice(0,8))}','${p.engine}')">
+        <img src="${p.img}" alt="${esc(p.nm)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=fallbackSvg('${esc(p.nm.slice(0,8))}','${p.engine}')">
       </a>
       ${badgeHtml}
       ${topRightHtml}
       <button class="pcard-qv" onclick="openQuickView('${p.id}', false)">快速看</button>
     </div>
     <div class="pcard-body">
+      <div class="pcard-eyebrow">${eyebrowTxt}</div>
       <a href="#/product/${p.id}" class="pcard-title" title="${esc(p.nm)}">${esc(p.nm)}</a>
-      <div class="pcard-brief">${esc(p.brief)}</div>
-      <div class="pcard-note" title="留意：${esc(p.warn)}">留意：${esc(p.warn)}</div>
+      <div class="pcard-brief">${isMood ? '✦ ' : ''}${esc(p.brief)}</div>
+      <div class="pcard-note" title="买前留意：${esc(p.warn)}">留意 · ${esc(p.warn)}</div>
       <div class="pcard-foot">
         <div class="pcard-price">¥${p.pr[0]}–${p.pr[1]}</div>
         <button class="add-btn ${inCart?'in':''}" data-add-id="${p.id}" onclick="toggleItem('${p.id}', this)">
@@ -490,11 +496,128 @@ function applyFinderToCatalog() {
 }
 
 /* =========================================================================
-   1. 首页 (Concise Editorial Rhythm + 5-Second Anti-Trap Trust Hook)
+   1. 首页 (Warm Domestic Sanctuary + 日夜双景切换 + 下班回血角落剧场)
    ========================================================================= */
+const NIGHT_HOTSPOTS = [
+  { id: 'n1', pid: 'p10', x: 44, y: 68, lbl: '手捏粗陶热茶杯', desc: '温润芝麻釉包裹热饮，捧在掌心一天的紧绷慢慢松开', to: '#/product/p10', cta: '看这只杯子 →', flip: false },
+  { id: 'n2', pid: 'p04', x: 58, y: 56, lbl: '雨后无花果扩香', desc: '植物醇淡雅青草奶绿香，推门就是雨后庭院的清润呼吸', to: '#/product/p04', cta: '看这款香氛 →', flip: false },
+  { id: 'n3', pid: 'p02', x: 78, y: 35, lbl: '22:00 柔和暖光', desc: '关掉刺眼惨白吸顶灯，用 2700K 暖黄光晕接住睡前两小时', to: '#/issue/M01/M01_1', cta: '看柔和光影方案 →', flip: true }
+];
+
+function selectHeroVibe(vibe) {
+  state.heroVibe = vibe;
+  state.activeSpot = vibe === 'night' ? 'n1' : 'h1';
+  const stage = document.getElementById('heroSceneStage');
+  if (stage) stage.innerHTML = renderHeroSceneInner();
+}
+
+function renderHeroSceneInner() {
+  const isNight = state.heroVibe === 'night';
+  const activePool = isNight
+    ? NIGHT_HOTSPOTS.filter(h => !h.pid || PRODUCTS.some(p => p.id === h.pid))
+    : HOTSPOTS;
+  const spot = activePool.find(h => h.id === state.activeSpot) || activePool[0];
+  const spotProd = (spot && byId(spot.pid)) || PRODUCTS[0];
+  const heroImgSrc = isNight ? './media/mood-sanctuary.jpg' : './media/hero-living.jpg';
+  const noteTxt = isNight
+    ? '🌙 22:00 关掉惨白主灯 · 点击圆点看回血小物'
+    : '☀️ 16:30 窗边清爽日常 · 点击圆点看同款搭配';
+
+  return `
+    <div class="scene-vibe-bar">
+      <div class="vibe-tabs">
+        <button class="vibe-tab ${!isNight?'on':''}" onclick="selectHeroVibe('day')">☀️ 午后理顺 · 窗边日常</button>
+        <button class="vibe-tab night ${isNight?'on':''}" onclick="selectHeroVibe('night')">🕯️ 夜晚回血 · 22:00 松弛角</button>
+      </div>
+      <span style="font-size:11.5px;color:var(--mute)">点图中圆点可看尺寸与实感</span>
+    </div>
+    <div class="scene-box fade-in">
+      <img src="${heroImgSrc}" alt="${isNight?'温暖治愈的夜晚角落':'沐浴阳光的整洁居住角落'}" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src=fallbackSvg('生活角落实景热区','mood')">
+      <div class="scene-overlay"></div>
+      <div class="scene-note-pill">${noteTxt}</div>
+      ${activePool.map(h => `
+        <button class="hotspot ${h.flip?'flip-left':''} ${spot && h.id===spot.id?'active':''}" style="left:${h.x}%;top:${h.y}%" onclick="selectSpot('${h.id}')">
+          <span class="hotspot-dot"></span>
+          <span class="hotspot-lbl">${esc(h.lbl)}</span>
+        </button>
+      `).join('')}
+      ${spot && spotProd ? `
+      <div class="scene-pop">
+        <a href="${spot.to}">
+          <img class="scene-pop-thumb" src="${spotProd.img}" alt="${esc(spotProd.nm)}" onerror="this.onerror=null;this.src=fallbackSvg('好物','${spotProd.engine}')">
+        </a>
+        <div class="scene-pop-txt">
+          <div><b>${esc(spot.lbl)}</b> <small class="num" style="color:var(--terra);font-weight:700;margin-left:6px">¥${spotProd.pr[0]}起</small></div>
+          <span>${esc(spot.desc)}</span>
+        </div>
+        <a href="${spot.to}" class="btn sm ${isNight?'terra':'primary'}">${esc(spot.cta || '查看 →')}</a>
+      </div>` : ''}
+    </div>`;
+}
+
+function renderMoodSanctuarySection() {
+  const vignettes = [
+    {
+      time: '🌙 22:00 下班推门',
+      ttl: '关掉惨白吸顶灯的两小时',
+      quote: '不用昂贵软装，桌面留一盏 2700K 暖黄光晕，配一瓶不刺鼻的青草无花果香，出租屋立刻从“落脚处”变成能松口气的家。',
+      ids: ['p02', 'p04']
+    },
+    {
+      time: '☕ 周末午后 15:30',
+      ttl: '一平米飘窗与沙发的柔软包裹',
+      quote: '老旧房东沙发或冰冷窗台，随手搭一条软糯垂顺的燕麦白华夫格盖毯，捧起手捏粗陶热茶杯，在家就有咖啡馆角落的松弛感。',
+      ids: ['p06', 'p10']
+    },
+    {
+      time: '🎁 乔迁与生日心意',
+      ttl: '百元内体面又不落灰的礼物',
+      quote: '送朋友礼物怕买重或暴露价格尴尬？挑几件温润胡桃木器与香氛生成「无价自选礼单」，让 TA 挑最心仪的那一件。',
+      ids: ['p08', 'p36'],
+      giftCta: true
+    }
+  ];
+
+  return `
+  <section class="mood-sanctuary">
+    <div class="ms-head">
+      <div>
+        <div class="ms-eyebrow">✦ LIVING WARMTH · 居住情绪价值</div>
+        <h2>花小钱买得到的「回家幸福感」</h2>
+        <p>把杂乱藏进看不见的地方，把温柔的光影、气味与触感留在手边</p>
+      </div>
+      <a href="#/cats" onclick="state.catFilters.engine='mood'" class="btn sm terra">逛全部心情回血好物 →</a>
+    </div>
+    <div class="ms-grid">
+      ${vignettes.map(v => {
+        const vItems = v.ids.map(byId).filter(Boolean);
+        return `
+        <div class="ms-card">
+          <div>
+            <span class="ms-time">${v.time}</span>
+            <h3>${esc(v.ttl)}</h3>
+            <p class="ms-quote">${esc(v.quote)}</p>
+          </div>
+          <div class="ms-picks">
+            ${vItems.map(item => `
+              <a href="#/product/${item.id}" class="ms-pick-row">
+                <img src="${item.img}" alt="${esc(item.nm)}" loading="lazy" onerror="this.onerror=null;this.src=fallbackSvg('好物','mood')">
+                <div style="min-width:0">
+                  <div class="ms-pick-nm">${esc(item.nm)}</div>
+                  <div class="ms-pick-sub">${esc(item.brief)}</div>
+                </div>
+                <span class="num" style="font-size:12.5px;font-weight:700;color:var(--terra)">¥${item.pr[0]}起</span>
+              </a>
+            `).join('')}
+            ${v.giftCta ? `<a href="#/topic/gift" style="font-size:12px;font-weight:600;color:var(--terra);text-align:right;margin-top:2px">查看乔迁伴手礼专题 →</a>` : ''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+  </section>`;
+}
+
 function viewHome() {
-  const spot = HOTSPOTS.find(h => h.id === state.activeSpot) || HOTSPOTS[0];
-  const spotProd = byId(spot.pid) || PRODUCTS[0];
   const homeMajors = MAJOR_SCENARIOS.filter(s => s.homePick);
 
   return `
@@ -502,44 +625,29 @@ function viewHome() {
   <main class="wrap">
     <section class="hero">
       <div>
-        <div class="hero-eyebrow">空间整理 · 生活好物 · 买前避坑指南</div>
-        <h1>理顺空间，<br>也挑<em>好礼</em>。</h1>
-        <p class="hero-lead">按真实角落与生活困扰挑好物，每件标清关键尺寸、打理成本与<b>什么情况别买</b>。</p>
+        <div class="hero-eyebrow">✦ 居家空间整理 · 治愈系日常好物 · 坦诚买前提醒</div>
+        <h1>把日子理顺，<br>让房间<em>接住你的疲惫</em>。</h1>
+        <p class="hero-lead">不必大拆大改。藏起桌底一团乱线、铺一条软糯盖毯、点亮一盏 2700K 暖光灯——每件好物都写清了回家后的真实体感，也坦诚标明<b>什么情况不适合买</b>。</p>
 
         <div class="finder-card" id="heroFinderBox">
           ${renderFinderBody('hero')}
         </div>
 
-        <div style="margin-top:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mute)">
-          <span>也可直接按习惯逛：</span>
-          <a href="#/issues" style="color:var(--sage);font-weight:600">按困扰场景找 →</a>
-          <a href="#/rooms" style="color:var(--ink-2);font-weight:500">逛 10 个日常空间 →</a>
-          <a href="#/topics" style="color:var(--ink-2);font-weight:500">抄成套专题单 →</a>
+        <div style="margin-top:13px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mute)">
+          <span>按你的习惯慢慢逛：</span>
+          <a href="#/issues" style="color:var(--sage);font-weight:600">按生活困扰找 →</a>
+          <a href="#/rooms" style="color:var(--walnut);font-weight:500">逛 10 个居住空间 →</a>
+          <a href="#/topics" style="color:var(--terra);font-weight:500">抄成套改造与礼单 →</a>
         </div>
       </div>
 
-      <div class="scene-box">
-        <img src="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=85" alt="整洁温暖的居住角落" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src=fallbackSvg('生活角落实景热区','mood')">
-        <div class="scene-overlay"></div>
-        ${HOTSPOTS.map(h => `
-          <button class="hotspot ${h.flip?'flip-left':''} ${spot && h.id===spot.id?'active':''}" style="left:${h.x}%;top:${h.y}%" onclick="selectSpot('${h.id}')">
-            <span class="hotspot-dot"></span>
-            <span class="hotspot-lbl">${esc(h.lbl)}</span>
-          </button>
-        `).join('')}
-        ${spot && spotProd ? `
-        <div class="scene-pop">
-          <a href="${spot.to}">
-            <img class="scene-pop-thumb" src="${spotProd.img}" alt="${esc(spotProd.nm)}" onerror="this.onerror=null;this.src=fallbackSvg('好物','${spotProd.engine}')">
-          </a>
-          <div class="scene-pop-txt">
-            <div><b>${esc(spot.lbl)}</b> <small class="num" style="color:var(--terra);font-weight:700;margin-left:6px">¥${spotProd.pr[0]}起</small></div>
-            <span>${esc(spot.desc)}</span>
-          </div>
-          <a href="${spot.to}" class="btn sm primary">${esc(spot.cta || '查看 →')}</a>
-        </div>` : ''}
+      <div class="scene-wrap" id="heroSceneStage">
+        ${renderHeroSceneInner()}
       </div>
     </section>
+
+    <!-- 新增：居家情绪价值剧场（让用户直观感受到买回家后的治愈感） -->
+    ${renderMoodSanctuarySection()}
 
     <!-- 模块一：常见困扰速查 -->
     <section class="sec">
@@ -1767,7 +1875,12 @@ function onSearchInput(q) {
 function closeSearch() { const b = document.getElementById('searchDrop'); if (b) b.classList.remove('show'); }
 document.addEventListener('click', e => { if (!e.target.closest('.search-box')) closeSearch(); });
 
-function selectSpot(id) { state.activeSpot = id; route(true); }
+function selectSpot(id) {
+  state.activeSpot = id;
+  const stage = document.getElementById('heroSceneStage');
+  if (stage) stage.innerHTML = renderHeroSceneInner();
+  else route(true);
+}
 
 function syncCartBadges() {
   const cnt = state.cart.size;
