@@ -1,4 +1,4 @@
-// scripts/build.mjs — Zero-dependency production builder for Cloudflare Pages
+// scripts/build.mjs — Zero-dependency deterministic production builder + Static SEO Pre-renderer
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -7,12 +7,21 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'src');
+const MEDIA_SRC = path.join(SRC_DIR, 'media');
 const PUB_DIR = path.join(ROOT, 'public');
 const ASSETS_DIR = path.join(PUB_DIR, 'assets');
 const FN_DATA_DIR = path.join(ROOT, 'functions', '_data');
 
 function hashContent(bufOrStr) {
   return crypto.createHash('sha256').update(bufOrStr).digest('hex').slice(0, 8);
+}
+
+function escHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 // 1. Read & validate catalog.json
@@ -34,6 +43,11 @@ fs.rmSync(PUB_DIR, { recursive: true, force: true });
 fs.mkdirSync(ASSETS_DIR, { recursive: true });
 fs.mkdirSync(FN_DATA_DIR, { recursive: true });
 
+// Copy solidified Feishu media attachments if present
+if (fs.existsSync(MEDIA_SRC)) {
+  fs.cpSync(MEDIA_SRC, path.join(PUB_DIR, 'media'), { recursive: true });
+}
+
 // 3. Emit ESM data module for Cloudflare Pages Functions (edge redirect & short share)
 const edgeProductsMap = {};
 for (const p of catalog.products) {
@@ -48,7 +62,8 @@ for (const p of catalog.products) {
       code: ch.code || (ch.p === '淘宝' ? 'tb' : (ch.p === '京东' ? 'jd' : (ch.p === '拼多多' ? 'pdd' : 'ext'))),
       price: ch.price,
       url: ch.url || '',
-      kl: ch.kl || ''
+      kl: ch.kl || '',
+      coupon: ch.coupon || ''
     }))
   };
 }
@@ -74,12 +89,23 @@ const appHash = hashContent(appJsContent);
 const appFile = `app.${appHash}.js`;
 fs.writeFileSync(path.join(ASSETS_DIR, appFile), appJsContent, 'utf8');
 
-// 5. Generate brand SVG Favicon
+// 5. Generate brand SVG Favicon & Default OG Share Cover
 const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="#2B4C43"/>
   <text x="32" y="44" text-anchor="middle" font-family="Songti SC, STSong, Georgia, serif" font-size="34" font-weight="700" fill="#FAF7F2">理</text>
 </svg>\n`;
 fs.writeFileSync(path.join(PUB_DIR, 'favicon.svg'), faviconSvg, 'utf8');
+
+const ogCoverSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#FAF7F2"/>
+  <rect x="44" y="44" width="1112" height="542" rx="28" fill="#F4EFE8" stroke="#D2C9BB" stroke-width="3"/>
+  <rect x="96" y="108" width="84" height="84" rx="20" fill="#2B4C43"/>
+  <text x="138" y="166" text-anchor="middle" font-family="Songti SC, Georgia, serif" font-size="46" font-weight="700" fill="#FAF7F2">理</text>
+  <text x="96" y="286" font-family="Songti SC, Georgia, serif" font-size="64" font-weight="700" fill="#22201D">理物间 · 理顺空间，也挑好礼</text>
+  <text x="96" y="358" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" fill="#57524A">免卷尺日常尺寸参照 · 标清打理成本与买前留意 · 支持无价自选礼单</text>
+  <text x="96" y="492" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#B85D43">收纳理顺 × 心情回血</text>
+</svg>\n`;
+fs.writeFileSync(path.join(PUB_DIR, 'og-cover.svg'), ogCoverSvg, 'utf8');
 
 // 6. Generate Cloudflare Pages _headers
 const cfHeaders = `/index.html
@@ -92,24 +118,105 @@ const cfHeaders = `/index.html
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
 
+/media/*
+  Cache-Control: public, max-age=2592000
+
 /favicon.svg
   Cache-Control: public, max-age=86400
 `;
 fs.writeFileSync(path.join(PUB_DIR, '_headers'), cfHeaders, 'utf8');
 
-// 7. Generate robots.txt & sitemap.xml
+// 7. Static SEO Pre-rendering for Products (/p/:id/) & Topics (/t/:slug/) + Deterministic Sitemap
 const siteUrl = (process.env.SITE_URL || 'https://liwujian.com').replace(/\/+$/, '');
+const lastMod = (catalog.siteMeta && catalog.siteMeta.updatedAt) || '2026-11-18';
+const pubProducts = catalog.products.filter(p => p.published !== false);
+const sitemapUrls = [`  <url><loc>${siteUrl}/</loc><lastmod>${lastMod}</lastmod><priority>1.0</priority></url>`];
+
+for (const p of pubProducts) {
+  const dir = path.join(PUB_DIR, 'p', p.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const pTitle = `${p.nm} — 理物间`;
+  const pDesc = `${p.brief || ''}。买前留意：${p.warn || p.notFor || ''}`;
+  const ogImg = (p.img && /^https?:\/\//i.test(p.img)) ? p.img : `${siteUrl}/og-cover.svg`;
+
+  const seoHtml = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>${escHtml(pTitle)}</title>
+  <meta name="description" content="${escHtml(pDesc)}" />
+  <link rel="canonical" href="${siteUrl}/p/${encodeURIComponent(p.id)}/" />
+  <meta property="og:type" content="product" />
+  <meta property="og:site_name" content="理物间" />
+  <meta property="og:title" content="${escHtml(p.nm)}（参考价 ¥${p.pr[0]}–${p.pr[1]}）" />
+  <meta property="og:description" content="${escHtml(pDesc)}" />
+  <meta property="og:image" content="${escHtml(ogImg)}" />
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+  <link rel="stylesheet" href="../../assets/${cssFile}" />
+</head>
+<body>
+  <main class="wrap" style="padding:32px 20px;max-width:780px">
+    <p style="font-size:13px;color:#8C8479"><a href="../../">理物间首页</a> / ${escHtml(p.cat)}</p>
+    <h1 class="serif">${escHtml(p.nm)}</h1>
+    <p><strong>参考价格：</strong>¥${p.pr[0]}–${p.pr[1]}</p>
+    <p>${escHtml(p.brief)}</p>
+    <ul>${(p.specs || []).map(kv => `<li>${escHtml(kv[0])}：${escHtml(kv[1])}</li>`).join('')}</ul>
+    <ul>${(p.points || []).map(pt => `<li>${escHtml(pt)}</li>`).join('')}</ul>
+    <p><strong>买前留意：</strong>${escHtml(p.notFor || p.warn)}</p>
+    <p><a class="btn primary" href="../../#/product/${encodeURIComponent(p.id)}">打开交互详情与购买渠道 →</a></p>
+  </main>
+  <script>location.replace('../../#/product/${encodeURIComponent(p.id)}');</script>
+</body>
+</html>\n`;
+  fs.writeFileSync(path.join(dir, 'index.html'), seoHtml, 'utf8');
+  sitemapUrls.push(`  <url><loc>${siteUrl}/p/${encodeURIComponent(p.id)}/</loc><lastmod>${lastMod}</lastmod><priority>0.8</priority></url>`);
+}
+
+for (const tp of catalog.topics || []) {
+  const dir = path.join(PUB_DIR, 't', tp.slug);
+  fs.mkdirSync(dir, { recursive: true });
+  const tTitle = `${tp.ttl} — 理物间专题清单`;
+  const ogImg = (tp.img && /^https?:\/\//i.test(tp.img)) ? tp.img : `${siteUrl}/og-cover.svg`;
+
+  const topicHtml = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escHtml(tTitle)}</title>
+  <meta name="description" content="${escHtml(tp.desc)}" />
+  <link rel="canonical" href="${siteUrl}/t/${encodeURIComponent(tp.slug)}/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="理物间" />
+  <meta property="og:title" content="${escHtml(tTitle)}" />
+  <meta property="og:description" content="${escHtml(tp.desc)}" />
+  <meta property="og:image" content="${escHtml(ogImg)}" />
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+  <link rel="stylesheet" href="../../assets/${cssFile}" />
+</head>
+<body>
+  <main class="wrap" style="padding:32px 20px;max-width:780px">
+    <h1 class="serif">${escHtml(tp.ttl)}</h1>
+    <p>${escHtml(tp.desc)}</p>
+    <ol>${(tp.steps || []).map(s => `<li>${escHtml(s)}</li>`).join('')}</ol>
+    <p><a class="btn primary" href="../../#/topic/${encodeURIComponent(tp.slug)}">查看完整专题清单与预算 →</a></p>
+  </main>
+  <script>location.replace('../../#/topic/${encodeURIComponent(tp.slug)}');</script>
+</body>
+</html>\n`;
+  fs.writeFileSync(path.join(dir, 'index.html'), topicHtml, 'utf8');
+  sitemapUrls.push(`  <url><loc>${siteUrl}/t/${encodeURIComponent(tp.slug)}/</loc><lastmod>${lastMod}</lastmod><priority>0.85</priority></url>`);
+}
+
 fs.writeFileSync(
   path.join(PUB_DIR, 'robots.txt'),
   `User-agent: *\nAllow: /\nSitemap: ${siteUrl}/sitemap.xml\n`,
   'utf8'
 );
 
-const today = new Date().toISOString().slice(0, 10);
-const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${siteUrl}/</loc><lastmod>${today}</lastmod><priority>1.0</priority></url>
-</urlset>\n`;
+const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemapUrls.join('\n')}\n</urlset>\n`;
 fs.writeFileSync(path.join(PUB_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
 
 // 8. Generate Production index.html
@@ -121,16 +228,17 @@ const indexHtml = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
-  <title>${title}</title>
-  <meta name="description" content="${desc}" />
+  <title>${escHtml(title)}</title>
+  <meta name="description" content="${escHtml(desc)}" />
   <meta name="keywords" content="理物间,家居收纳,租房改造,桌面理线,窄缝收纳,乔迁礼物,伴手礼,好物清单" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="${meta.name || '理物间'}" />
-  <meta property="og:title" content="${title}" />
-  <meta property="og:description" content="${desc}" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:site_name" content="${escHtml(meta.name || '理物间')}" />
+  <meta property="og:title" content="${escHtml(title)}" />
+  <meta property="og:description" content="${escHtml(desc)}" />
+  <meta property="og:image" content="${siteUrl}/og-cover.svg" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#FAF7F2" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./assets/${cssFile}" />
@@ -139,8 +247,8 @@ const indexHtml = `<!DOCTYPE html>
   <div id="app">
     <noscript>
       <div style="max-width:640px;margin:48px auto;padding:24px;font-family:sans-serif;line-height:1.7">
-        <h1>${title}</h1>
-        <p>${desc}</p>
+        <h1>${escHtml(title)}</h1>
+        <p>${escHtml(desc)}</p>
         <p>请开启浏览器的 JavaScript 以浏览完整好物清单、场景方案与礼单生成功能。</p>
       </div>
     </noscript>
@@ -182,5 +290,4 @@ const indexHtml = `<!DOCTYPE html>
 
 fs.writeFileSync(path.join(PUB_DIR, 'index.html'), indexHtml, 'utf8');
 
-const pubCount = catalog.products.filter(p => p.published !== false).length;
-console.log(`✓ Production build succeeded -> public/ (${pubCount} published items, assets: ${cssFile}, ${catFile}, ${appFile})`);
+console.log(`✓ Production build succeeded -> public/ (${pubProducts.length} items, ${sitemapUrls.length} SEO URLs, assets: ${cssFile}, ${catFile}, ${appFile})`);

@@ -2,7 +2,7 @@
 const __CAT = (typeof window !== 'undefined' && window.__LIWUJIAN_CATALOG__) ? window.__LIWUJIAN_CATALOG__ : {};
 const SITE_META = __CAT.siteMeta || { name: '理物间', tagline: '理顺空间，也挑好礼', verifiedMonth: '2026.11' };
 const PRODUCTS = (__CAT.products || []).filter(p => p.published !== false);
-const HOTSPOTS = __CAT.hotspots || [];
+const HOTSPOTS = (__CAT.hotspots || []).filter(h => !h.pid || PRODUCTS.some(p => p.id === h.pid));
 const TOPICS = __CAT.topics || [];
 const AVOID_NOTES = __CAT.avoidNotes || [];
 const MAJOR_SCENARIOS = __CAT.majorScenarios || [];
@@ -519,14 +519,15 @@ function viewHome() {
       </div>
 
       <div class="scene-box">
-        <img src="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=85" alt="整洁温暖的居住角落" onerror="this.onerror=null;this.src=fallbackSvg('生活角落实景热区','mood')">
+        <img src="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=85" alt="整洁温暖的居住角落" fetchpriority="high" decoding="async" onerror="this.onerror=null;this.src=fallbackSvg('生活角落实景热区','mood')">
         <div class="scene-overlay"></div>
         ${HOTSPOTS.map(h => `
-          <button class="hotspot ${h.flip?'flip-left':''} ${h.id===spot.id?'active':''}" style="left:${h.x}%;top:${h.y}%" onclick="selectSpot('${h.id}')">
+          <button class="hotspot ${h.flip?'flip-left':''} ${spot && h.id===spot.id?'active':''}" style="left:${h.x}%;top:${h.y}%" onclick="selectSpot('${h.id}')">
             <span class="hotspot-dot"></span>
             <span class="hotspot-lbl">${esc(h.lbl)}</span>
           </button>
         `).join('')}
+        ${spot && spotProd ? `
         <div class="scene-pop">
           <a href="${spot.to}">
             <img class="scene-pop-thumb" src="${spotProd.img}" alt="${esc(spotProd.nm)}" onerror="this.onerror=null;this.src=fallbackSvg('好物','${spotProd.engine}')">
@@ -536,7 +537,7 @@ function viewHome() {
             <span>${esc(spot.desc)}</span>
           </div>
           <a href="${spot.to}" class="btn sm primary">${esc(spot.cta || '查看 →')}</a>
-        </div>
+        </div>` : ''}
       </div>
     </section>
 
@@ -1314,7 +1315,7 @@ function viewProduct(id) {
           ${p.channels.map((ch, idx) => `
             <div class="ch-row">
               <a class="ch-btn" href="${buildChannelHref(p, ch, 'product_detail')}" target="_blank" rel="noopener noreferrer" onclick="onDirectChannelClick('${p.id}', ${idx}, 'product_detail')">
-                <span>前往 <b>${esc(ch.p)}</b> 查看 →</span>
+                <span>前往 <b>${esc(ch.p)}</b> 查看 →${ch.coupon ? `<span class="ch-coupon">${esc(ch.coupon)}</span>` : ''}</span>
                 <span class="num" style="font-weight:700;color:var(--ink)">¥${ch.price} 起</span>
               </a>
               ${ch.kl ? `<button class="ch-kl-btn" onclick="copyKlById('${p.id}', ${idx})">复制口令</button>` : ''}
@@ -1506,6 +1507,11 @@ function parseSharedIds(params) {
   return (params.get('ids') || 'p04,p08,p28').split(',').filter(Boolean);
 }
 
+function onSharedCardClick(e, pid, isGift) {
+  if (e.target.closest('button') || e.target.closest('a')) return;
+  openQuickView(pid, isGift);
+}
+
 function viewShared(queryStr) {
   const params = new URLSearchParams(queryStr || '');
   const ids = parseSharedIds(params);
@@ -1529,15 +1535,16 @@ function viewShared(queryStr) {
               : `共 ${items.length} 件好物，参考总价 ¥${lo}–${hi}。可查看每件规格或一键转存到自己的清单。`}
           </p>
         </div>
-        ${!isGift ? `
+        ${!isGift && items.length ? `
           <button class="btn primary" onclick='addBatch(${JSON.stringify(items.map(x=>x.id))}, ${JSON.stringify(title)})'>＋ 转存到我的清单</button>
         ` : ''}
       </div>
     </div>
 
+    ${items.length ? `
     <div class="pgrid three">
       ${items.map(p => `
-        <article class="pcard">
+        <article class="pcard" onclick="onSharedCardClick(event, '${p.id}', ${isGift})">
           <div class="pcard-media-wrap">
             <a href="javascript:openQuickView('${p.id}', ${isGift})">
               <img src="${p.img}" alt="${esc(p.nm)}" onerror="this.onerror=null;this.src=fallbackSvg('${esc(p.nm.slice(0,8))}','${p.engine}')">
@@ -1559,7 +1566,13 @@ function viewShared(queryStr) {
           </div>
         </article>
       `).join('')}
-    </div>
+    </div>` : `
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:36px 24px;text-align:center">
+      <div style="font-size:28px;margin-bottom:8px">🎁</div>
+      <h2 class="serif" style="font-size:20px;margin:0 0 8px">清单中的好物近期已更新或调整</h2>
+      <p style="color:var(--mute);font-size:13.5px;margin:0 0 18px">你可以直接逛逛理物间最新收录的实用好物与礼单专题。</p>
+      <a href="#/topics" class="btn terra">浏览精选礼单专题 →</a>
+    </div>`}
   </main>
   ${renderFooter()}`;
 }
@@ -1568,7 +1581,7 @@ function pickGiftReply(idOrNm) {
   const p = byId(idOrNm);
   const nm = p ? p.nm : idOrNm;
   const msg = `我看好啦，最喜欢礼单里的「${nm}」，实用又好看，谢谢你的心意！`;
-  if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(()=>{});
+  copyTextSafe(msg);
   const m = document.getElementById('modalBody');
   if (m) {
     m.innerHTML = `
@@ -1585,9 +1598,9 @@ function pickGiftReply(idOrNm) {
         </div>
       </div>
       <textarea id="giftReplyBox" style="width:100%;height:78px;border:1px solid var(--line-dark);border-radius:10px;padding:10px 12px;font-size:13px;background:var(--card);line-height:1.55;margin-bottom:12px">${esc(msg)}</textarea>
-      <div style="display:flex;justify-content:flex-end;gap:10px">
+      <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
         <button class="btn" onclick="closeModal()">再看看其他备选</button>
-        <button class="btn terra" onclick="const el=document.getElementById('giftReplyBox');if(el&&navigator.clipboard)navigator.clipboard.writeText(el.value).catch(()=>{});closeModal();showToast('✓ 已复制微信回复，快去发给好友吧')">一键复制微信回复</button>
+        <button class="btn terra" onclick="const el=document.getElementById('giftReplyBox');if(el)copyTextSafe(el.value);closeModal();showToast('✓ 已复制微信回复，快去发给好友吧')">一键复制微信回复</button>
       </div>`;
     document.getElementById('modalMask').classList.add('show');
   }
@@ -1662,9 +1675,9 @@ function pickHotSearch(kw) {
 function matchText(haystack, kw) {
   const h = String(haystack || '').toLowerCase();
   if (h.includes(kw)) return true;
-  const parts = kw.split(/s+/).filter(Boolean);
+  const parts = kw.split(/\s+/).filter(Boolean);
   if (parts.length > 1 && parts.every(pt => h.includes(pt))) return true;
-  if (kw.length >= 4 && /^[一-龥]+$/.test(kw)) {
+  if (kw.length >= 4 && /^[\u4e00-\u9fa5]+$/.test(kw)) {
     const c1 = kw.slice(0, 2), c2 = kw.slice(2);
     if (h.includes(c1) && h.includes(c2)) return true;
   }
@@ -1897,12 +1910,38 @@ function buildChannelHref(p, ch, src) {
   return buildPlatformSearchUrl(p, ch);
 }
 
+function copyTextSafe(str) {
+  const s = String(str || '');
+  const fallback = () => {
+    try {
+      if (typeof document === 'undefined' || !document.createElement || !document.body) return false;
+      const ta = document.createElement('textarea');
+      ta.value = s;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  };
+  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(s).catch(() => { fallback(); });
+  } else {
+    fallback();
+  }
+}
+
 function onDirectChannelClick(pid, chIdx, src) {
   const p = byId(pid);
   if (!p) return;
   const ch = p.channels[chIdx] || p.channels[0];
   if (!ch) return;
-  if (ch.kl && navigator.clipboard) navigator.clipboard.writeText(ch.kl).catch(()=>{});
+  // 合规：网页跳转绝不静默写剪贴板口令，仅在显式点击「复制口令」时写入
   showToast(`✓ 已在新标签页打开${ch.p}（参考价 ¥${ch.price} 起）`);
 }
 
@@ -1915,7 +1954,14 @@ function copyKlById(pid, chIdx) {
   if (!p) return;
   const ch = p.channels[chIdx] || p.channels[0];
   if (!ch || !ch.kl) return;
-  if (navigator.clipboard) navigator.clipboard.writeText(ch.kl).catch(()=>{});
+  copyTextSafe(ch.kl);
+  // 异步上报口令复制信标，便于统计口令转化（不阻塞交互）
+  const isHttp = typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:') && !/\.github\.io$/i.test(location.hostname || '');
+  if (isHttp && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    try {
+      navigator.sendBeacon(`${CLOUD_ENDPOINTS.redirect}?pid=${encodeURIComponent(p.id)}&ch=${encodeURIComponent(buildChannelCode(ch))}&act=copy_kl&src=kl_btn`);
+    } catch (_) {}
+  }
   showToast(`✓ 已复制「${p.nm}」口令 ${ch.kl}`);
 }
 
@@ -1965,17 +2011,20 @@ function renderDrawer() {
 
   body.innerHTML = renderGroup(orderItems, '收纳理顺') + renderGroup(moodItems, '心情回血');
   foot.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
       <span style="font-size:12px;color:var(--mute)">已勾 <b>${checkedItems.length}</b>/${allItems.length} 件 · 参考合计</span>
       <span class="num" style="font-size:21px;font-weight:700">¥${lo}–${hi}</span>
     </div>
+    <div style="font-size:11px;color:var(--mute);margin-bottom:9px">注：部分外跳购买链接含电商推广分成</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       <button class="btn terra" ${checkedItems.length?'':'disabled style="opacity:.5"'} onclick="openShareModal()">生成分享卡 / 礼单</button>
       <button class="btn primary" ${checkedItems.length?'':'disabled style="opacity:.5"'} onclick="copyShareText()">复制分享链接</button>
     </div>`;
 }
 
-/* 紧凑短参数分享 URL（防超长截断，兼容短码扩展） */
+/* 短链与紧凑参数双模分享 URL（接入 /api/share 自动升级 /s/:code 短链，兼容离线回退） */
+const _shortUrlCache = {};
+
 function buildShareHash() {
   const items = getCheckedCartItems();
   const compactCodes = items.map(x => x.id.replace(/^p/, '')).join('.');
@@ -1987,10 +2036,42 @@ function buildShareFullUrl() {
   return base + buildShareHash();
 }
 
+function getActiveShareUrl() {
+  const hashKey = buildShareHash();
+  return _shortUrlCache[hashKey] || buildShareFullUrl();
+}
+
+function tryUpgradeShortShareUrl() {
+  if (typeof fetch !== 'function' || typeof location === 'undefined') return;
+  if (!(location.protocol === 'http:' || location.protocol === 'https:') || /\.github\.io$/i.test(location.hostname || '')) return;
+  const hashKey = buildShareHash();
+  if (_shortUrlCache[hashKey]) return;
+
+  const items = getCheckedCartItems();
+  const compactCodes = items.map(x => x.id.replace(/^p/, '')).join('.');
+  fetch(CLOUD_ENDPOINTS.share, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ s: compactCodes, tpl: state.shareTpl, t: state.listTitle })
+  })
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (data && data.ok && data.shortPath) {
+        const origin = location.origin || location.href.split('/').slice(0, 3).join('/');
+        _shortUrlCache[hashKey] = origin + data.shortPath;
+        const ta = document.getElementById('shareTextBox');
+        if (ta) ta.value = getShareText();
+        const qrEl = document.getElementById('shareQrImg');
+        if (qrEl) qrEl.src = buildQrSvg(getActiveShareUrl(), state.shareTpl === 'gift' ? '#B85D43' : '#2B4C43');
+      }
+    })
+    .catch(() => {});
+}
+
 function getShareText() {
   const items = getCheckedCartItems();
   const lo = items.reduce((s,x)=>s+x.pr[0],0), hi = items.reduce((s,x)=>s+x.pr[1],0);
-  const url = buildShareFullUrl();
+  const url = getActiveShareUrl();
   if (state.shareTpl === 'gift') {
     return `🎁【${state.listTitle}】\n在理物间挑了几件好看好打理的日常好物，点开看看最喜欢哪件告诉我（页面已隐藏价格）：\n` +
       items.map((x,i) => `${i+1}. ${x.nm}`).join('\n') +
@@ -2003,7 +2084,7 @@ function getShareText() {
 
 function copyShareText() {
   const txt = getShareText();
-  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+  copyTextSafe(txt);
   showToast('✓ 已复制分享文案与链接');
 }
 
@@ -2025,73 +2106,223 @@ function previewSharedPage() {
   location.hash = hash;
 }
 
-/* 纯前端生成确定性二维码矩阵 SVG / Canvas */
-function buildQrSvg(seedStr, fgColor) {
-  const N = 21;
-  let hash = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    hash ^= seedStr.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+/* =========================================================================
+   ISO/IEC 18004 标准真实可扫码 QR Code 编码器（Byte Mode, Level L, V1–V10）
+   ========================================================================= */
+const _QR_VER_L = [
+  null,
+  { total: 26, ec: 7, groups: [[1, 19]], align: [] },
+  { total: 44, ec: 10, groups: [[1, 34]], align: [6, 18] },
+  { total: 70, ec: 15, groups: [[1, 55]], align: [6, 22] },
+  { total: 100, ec: 20, groups: [[1, 80]], align: [6, 26] },
+  { total: 134, ec: 26, groups: [[1, 108]], align: [6, 30] },
+  { total: 172, ec: 18, groups: [[2, 68]], align: [6, 34] },
+  { total: 196, ec: 20, groups: [[2, 78]], align: [6, 22, 38] },
+  { total: 242, ec: 24, groups: [[2, 97]], align: [6, 24, 42] },
+  { total: 292, ec: 30, groups: [[2, 116]], align: [6, 26, 46] },
+  { total: 346, ec: 18, groups: [[2, 68], [2, 69]], align: [6, 28, 50] }
+];
+const _GF_EXP = new Uint8Array(512);
+const _GF_LOG = new Uint8Array(256);
+(function initGf() {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    _GF_EXP[i] = x;
+    _GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11D;
   }
-  const finderBit = (r, c, r0, c0) => {
-    const dr = r - r0, dc = c - c0;
-    if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return true;
-    if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return true;
-    return false;
-  };
-  let rects = '';
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      let on = false;
-      if (r < 7 && c < 7) on = finderBit(r, c, 0, 0);
-      else if (r < 7 && c >= N - 7) on = finderBit(r, c, 0, N - 7);
-      else if (r >= N - 7 && c < 7) on = finderBit(r, c, N - 7, 0);
-      else if ((r === 7 && (c < 8 || c >= N - 8)) || (c === 7 && (r < 8 || r >= N - 8)) || (r === N - 8 && c < 8) || (c === N - 8 && r < 8)) on = false;
-      else if (r === 6 || c === 6) on = (r + c) % 2 === 0;
-      else {
-        hash ^= (r * 31 + c * 17) + (hash >>> 5);
-        on = (Math.abs(hash) % 10) < 5;
-      }
-      if (on) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="${fgColor}"/>`;
+  for (let i = 255; i < 512; i++) _GF_EXP[i] = _GF_EXP[i - 255];
+})();
+
+function _gfMul(a, b) { return (a === 0 || b === 0) ? 0 : _GF_EXP[_GF_LOG[a] + _GF_LOG[b]]; }
+function _rsGen(deg) {
+  let poly = new Uint8Array([1]);
+  for (let i = 0; i < deg; i++) {
+    const next = new Uint8Array(poly.length + 1);
+    const root = _GF_EXP[i];
+    for (let j = 0; j < poly.length; j++) {
+      next[j] ^= poly[j];
+      next[j + 1] ^= _gfMul(poly[j], root);
+    }
+    poly = next;
+  }
+  return poly;
+}
+function _rsEc(data, ecLen) {
+  const gen = _rsGen(ecLen);
+  const rem = new Uint8Array(ecLen);
+  for (let i = 0; i < data.length; i++) {
+    const f = data[i] ^ rem[0];
+    rem.copyWithin(0, 1);
+    rem[ecLen - 1] = 0;
+    if (f !== 0) {
+      for (let j = 0; j < ecLen; j++) rem[j] ^= _gfMul(gen[j + 1], f);
     }
   }
-  return `data:image/svg+xml;utf8,` + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 25 25"><rect x="-2" y="-2" width="25" height="25" rx="2" fill="#FFFFFF"/>${rects}</svg>`);
+  return rem;
+}
+function _toUtf8(str) {
+  if (typeof TextEncoder !== 'undefined') return Array.from(new TextEncoder().encode(str));
+  const out = [];
+  const enc = unescape(encodeURIComponent(str));
+  for (let i = 0; i < enc.length; i++) out.push(enc.charCodeAt(i));
+  return out;
 }
 
-function drawQrOnCanvas(ctx, x0, y0, size, seedStr, fgColor) {
-  const N = 21;
-  const cell = size / 25;
+function encodeQrMatrix(text) {
+  let bytes = _toUtf8(String(text || ''));
+  if (bytes.length > 270) bytes = _toUtf8(String(text || '').split('&t=')[0]);
+  let ver = 1;
+  while (ver <= 10) {
+    const sp = _QR_VER_L[ver];
+    const cap = sp.groups.reduce((s, g) => s + g[0] * g[1], 0);
+    if (Math.ceil((4 + (ver <= 9 ? 8 : 16) + bytes.length * 8) / 8) <= cap) break;
+    ver++;
+  }
+  if (ver > 10) ver = 10;
+  const spec = _QR_VER_L[ver];
+  const dataCap = spec.groups.reduce((s, g) => s + g[0] * g[1], 0);
+  const maxBytes = dataCap - (ver <= 9 ? 2 : 3);
+  if (bytes.length > maxBytes) bytes = bytes.slice(0, maxBytes);
+
+  const bits = [];
+  const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  pushBits(0b0100, 4);
+  pushBits(bytes.length, ver <= 9 ? 8 : 16);
+  for (const b of bytes) pushBits(b, 8);
+  const term = Math.min(4, dataCap * 8 - bits.length);
+  for (let i = 0; i < term; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+
+  const dataWords = new Uint8Array(dataCap);
+  for (let i = 0; i < bits.length / 8; i++) {
+    let w = 0;
+    for (let j = 0; j < 8; j++) w = (w << 1) | bits[i * 8 + j];
+    dataWords[i] = w;
+  }
+  for (let i = bits.length / 8, p = 0; i < dataCap; i++, p++) dataWords[i] = (p % 2 === 0) ? 0xEC : 0x11;
+
+  const dBlocks = [], ecBlocks = [];
+  let off = 0;
+  for (const [cnt, len] of spec.groups) {
+    for (let b = 0; b < cnt; b++) {
+      const blk = dataWords.slice(off, off + len);
+      off += len;
+      dBlocks.push(blk);
+      ecBlocks.push(_rsEc(blk, spec.ec));
+    }
+  }
+  const finalBytes = [];
+  const maxDLen = Math.max(...dBlocks.map(b => b.length));
+  for (let i = 0; i < maxDLen; i++) for (const blk of dBlocks) if (i < blk.length) finalBytes.push(blk[i]);
+  for (let i = 0; i < spec.ec; i++) for (const eb of ecBlocks) finalBytes.push(eb[i]);
+
+  const size = 17 + 4 * ver;
+  const mat = Array.from({ length: size }, () => new Uint8Array(size));
+  const resv = Array.from({ length: size }, () => new Uint8Array(size));
+  const setM = (r, c, dark) => {
+    if (r < 0 || r >= size || c < 0 || c >= size) return;
+    mat[r][c] = dark ? 1 : 0;
+    resv[r][c] = 1;
+  };
+  const finder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        const inO = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        setM(r, c, inO && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+      }
+    }
+  };
+  finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+
+  for (const r0 of spec.align) {
+    for (const c0 of spec.align) {
+      if ((r0 <= 8 && c0 <= 8) || (r0 <= 8 && c0 >= size - 8) || (r0 >= size - 8 && c0 <= 8)) continue;
+      for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setM(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+    }
+  }
+  for (let i = 8; i < size - 8; i++) {
+    if (!resv[6][i]) setM(6, i, i % 2 === 0);
+    if (!resv[i][6]) setM(i, 6, i % 2 === 0);
+  }
+  setM(4 * ver + 9, 8, true);
+  for (let i = 0; i < 9; i++) { resv[8][i] = 1; resv[i][8] = 1; }
+  for (let i = 0; i < 8; i++) { resv[8][size - 1 - i] = 1; resv[size - 1 - i][8] = 1; }
+
+  if (ver >= 7) {
+    let rem = ver << 12;
+    for (let i = 17; i >= 12; i--) if ((rem >>> i) & 1) rem ^= (0x1F25 << (i - 12));
+    const vInfo = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const dark = ((vInfo >>> i) & 1) === 1;
+      const r = Math.floor(i / 3), c = size - 11 + (i % 3);
+      setM(r, c, dark); setM(c, r, dark);
+    }
+  }
+
+  const allBits = [];
+  for (const b of finalBytes) for (let i = 7; i >= 0; i--) allBits.push((b >>> i) & 1);
+  let bi = 0, up = true;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let v = 0; v < size; v++) {
+      const r = up ? (size - 1 - v) : v;
+      for (let dc = 0; dc < 2; dc++) {
+        const c = right - dc;
+        if (!resv[r][c]) {
+          const bit = bi < allBits.length ? allBits[bi++] : 0;
+          mat[r][c] = ((r + c) % 2 === 0) ? (bit ^ 1) : bit;
+        }
+      }
+    }
+    up = !up;
+  }
+
+  const fmt = 0x77C4;
+  const tl = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+  for (let i = 0; i < 15; i++) mat[tl[i][0]][tl[i][1]] = (fmt >>> (14 - i)) & 1;
+  for (let i = 0; i < 7; i++) mat[size - 1 - i][8] = (fmt >>> (14 - i)) & 1;
+  for (let i = 0; i < 8; i++) mat[8][size - 8 + i] = (fmt >>> (7 - i)) & 1;
+
+  return { size, modules: mat, version: ver };
+}
+
+function buildQrSvg(urlStr, fgColor) {
+  const { size, modules } = encodeQrMatrix(urlStr);
+  const pad = 2;
+  const total = size + pad * 2;
+  let rects = '';
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (modules[r][c]) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="${fgColor}"/>`;
+    }
+  }
+  return `data:image/svg+xml;utf8,` + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-${pad} -${pad} ${total} ${total}" shape-rendering="crispEdges"><rect x="-${pad}" y="-${pad}" width="${total}" height="${total}" rx="2" fill="#FFFFFF"/>${rects}</svg>`);
+}
+
+function drawQrOnCanvas(ctx, x0, y0, boxSize, urlStr, fgColor) {
+  const { size, modules } = encodeQrMatrix(urlStr);
+  const pad = 2;
+  const cell = boxSize / (size + pad * 2);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(x0, y0, size, size);
+  ctx.fillRect(x0, y0, boxSize, boxSize);
   ctx.strokeStyle = '#E6DFD5';
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(x0, y0, size, size);
-
-  let hash = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    hash ^= seedStr.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const finderBit = (r, c, r0, c0) => {
-    const dr = r - r0, dc = c - c0;
-    if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return true;
-    if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return true;
-    return false;
-  };
+  ctx.strokeRect(x0, y0, boxSize, boxSize);
   ctx.fillStyle = fgColor;
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      let on = false;
-      if (r < 7 && c < 7) on = finderBit(r, c, 0, 0);
-      else if (r < 7 && c >= N - 7) on = finderBit(r, c, 0, N - 7);
-      else if (r >= N - 7 && c < 7) on = finderBit(r, c, N - 7, 0);
-      else if ((r === 7 && (c < 8 || c >= N - 8)) || (c === 7 && (r < 8 || r >= N - 8)) || (r === N - 8 && c < 8) || (c === N - 8 && r < 8)) on = false;
-      else if (r === 6 || c === 6) on = (r + c) % 2 === 0;
-      else {
-        hash ^= (r * 31 + c * 17) + (hash >>> 5);
-        on = (Math.abs(hash) % 10) < 5;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (modules[r][c]) {
+        ctx.fillRect(
+          Math.round(x0 + (c + pad) * cell),
+          Math.round(y0 + (r + pad) * cell),
+          Math.ceil(cell),
+          Math.ceil(cell)
+        );
       }
-      if (on) ctx.fillRect(x0 + (c + 2) * cell, y0 + (r + 2) * cell, Math.ceil(cell), Math.ceil(cell));
     }
   }
 }
@@ -2101,7 +2332,8 @@ function openShareModal() {
   if (!items.length) { showToast('请先勾选至少 1 件好物'); return; }
   const lo = items.reduce((s,x)=>s+x.pr[0],0), hi = items.reduce((s,x)=>s+x.pr[1],0);
   const isGift = state.shareTpl === 'gift';
-  const qrImg = buildQrSvg(buildShareHash(), isGift ? '#B85D43' : '#2B4C43');
+  const shareUrl = getActiveShareUrl();
+  const qrImg = buildQrSvg(shareUrl, isGift ? '#B85D43' : '#2B4C43');
   const m = document.getElementById('modalBody');
 
   m.innerHTML = `
@@ -2131,10 +2363,10 @@ function openShareModal() {
         </div>
         <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px">
           <div style="font-size:11px;color:var(--ink-2);line-height:1.45">
-            <b style="color:var(--ink);display:block">理物间 · 扫码看好物细节</b>
+            <b style="color:var(--ink);display:block">理物间 · 微信扫码看好物细节</b>
             ${isGift ? '挑一件最合心意的告诉我' : '附关键尺寸与买前留意'}
           </div>
-          <img src="${qrImg}" alt="礼单二维码" style="width:54px;height:54px;border-radius:6px;border:1px solid var(--line);flex-shrink:0">
+          <img id="shareQrImg" src="${qrImg}" alt="礼单二维码" style="width:62px;height:62px;border-radius:6px;border:1px solid var(--line);flex-shrink:0">
         </div>
       </div>
 
@@ -2145,15 +2377,16 @@ function openShareModal() {
           <button class="btn sm ${state.shareTpl==='rental'?'primary':''}" onclick="selectShareTpl('rental','角落微改造参考清单')">改造参考单</button>
           <button class="btn sm ${state.shareTpl==='gift'?'terra':''}" onclick="selectShareTpl('gift','送你的新居心意礼单')">🎁 朋友礼单（隐藏价格）</button>
         </div>
-        <textarea style="width:100%;height:142px;border:1px solid var(--line-dark);border-radius:10px;padding:11px;font-size:12px;background:var(--card);line-height:1.55" readonly>${esc(getShareText())}</textarea>
+        <textarea id="shareTextBox" style="width:100%;height:142px;border:1px solid var(--line-dark);border-radius:10px;padding:11px;font-size:12px;background:var(--card);line-height:1.55" readonly>${esc(getShareText())}</textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button class="btn primary" onclick="copyShareText()">复制文案与链接</button>
-          <button class="btn terra" onclick="downloadPosterPng()">⬇ 下载带码 PNG 海报</button>
+          <button class="btn terra" onclick="downloadPosterPng()">⬇ 生成高清带码海报</button>
           <button class="btn sm" onclick="previewSharedPage()">预览好友打开效果 →</button>
         </div>
       </div>
     </div>`;
   document.getElementById('modalMask').classList.add('show');
+  tryUpgradeShortShareUrl();
 }
 
 function downloadPosterPng() {
@@ -2161,11 +2394,11 @@ function downloadPosterPng() {
   if (!items.length) return;
   const isGift = state.shareTpl === 'gift';
   const lo = items.reduce((s,x)=>s+x.pr[0],0), hi = items.reduce((s,x)=>s+x.pr[1],0);
-  const shareHash = buildShareHash();
+  const fullShareUrl = getActiveShareUrl();
 
   const W = 720;
   const rowH = 74;
-  const H = 250 + items.length * rowH + 175;
+  const H = 250 + items.length * rowH + 190;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -2227,24 +2460,45 @@ function downloadPosterPng() {
     ctx.stroke();
   });
 
-  const qrSize = 104;
+  const qrSize = 118;
   const qrX = W - 60 - qrSize;
-  const qrY = H - 52 - qrSize;
-  drawQrOnCanvas(ctx, qrX, qrY, qrSize, shareHash, isGift ? '#B85D43' : '#2B4C43');
+  const qrY = H - 50 - qrSize;
+  drawQrOnCanvas(ctx, qrX, qrY, qrSize, fullShareUrl, isGift ? '#B85D43' : '#2B4C43');
 
   ctx.fillStyle = '#22201D';
   ctx.font = '600 21px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText('理物间 · 理顺空间，也挑好礼', 60, qrY + 42);
+  ctx.fillText('理物间 · 理顺空间，也挑好礼', 60, qrY + 46);
   ctx.fillStyle = '#8C8479';
   ctx.font = '18px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(isGift ? '右侧扫码查看好物细节（页面已隐藏价格）' : '右侧扫码查看每件关键尺寸与买前留意事项', 60, qrY + 74);
+  ctx.fillText(isGift ? '右侧微信扫码看好物细节（已隐藏价格）' : '右侧微信扫码查看关键尺寸与买前留意', 60, qrY + 78);
 
   try {
+    const dataUrl = canvas.toDataURL('image/png');
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    const isMobileOrWx = /MicroMessenger|iPhone|iPad|Android/i.test(ua);
+
+    if (isMobileOrWx) {
+      const m = document.getElementById('modalBody');
+      if (m) {
+        m.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <b class="serif" style="font-size:18px">📱 长按下方海报保存到相册</b>
+            <button class="btn sm" onclick="openShareModal()">← 返回</button>
+          </div>
+          <div style="background:var(--linen);padding:8px 12px;border-radius:9px;font-size:12.5px;color:var(--terra);font-weight:600;text-align:center;margin-bottom:10px">
+            微信或手机浏览器内请直接「长按下方图片」保存或转发给好友
+          </div>
+          <img src="${dataUrl}" alt="理物间分享海报" style="width:100%;max-width:420px;margin:0 auto;border-radius:12px;box-shadow:var(--shadow-md)" />`;
+        document.getElementById('modalMask').classList.add('show');
+      }
+      return;
+    }
+
     const link = document.createElement('a');
     link.download = `理物间-${state.listTitle}.png`;
-    link.href = canvas.toDataURL('image/png');
+    link.href = dataUrl;
     link.click();
-    showToast('✓ 已导出带二维码高清 PNG 海报');
+    showToast('✓ 已导出带可扫二维码的高清 PNG 海报');
   } catch (e) {
     showToast('请复制分享链接发送给好友');
   }

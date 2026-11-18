@@ -6,7 +6,7 @@ on:
   # 2. 支持飞书多维表格自动化 Webhook 实时触发
   repository_dispatch:
     types: [feishu-updated]
-  # 3. 每日北京时间早上 06:00 自动巡检同步
+  # 3. 每日北京时间早上 06:00 自动巡检同步（无实质数据变动时不会产生空提交）
   schedule:
     - cron: '0 22 * * *'
 
@@ -23,7 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Pull latest catalog from Feishu Bitable & validate build
         env:
@@ -31,23 +31,28 @@ jobs:
           FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
           FEISHU_BITABLE_TOKEN: ${{ secrets.FEISHU_BITABLE_TOKEN }}
           FEISHU_TABLE_PRODUCTS: ${{ secrets.FEISHU_TABLE_PRODUCTS }}
+          FEISHU_TABLE_SCENARIOS: ${{ secrets.FEISHU_TABLE_SCENARIOS }}
+          FEISHU_TABLE_ROOMS: ${{ secrets.FEISHU_TABLE_ROOMS }}
           FEISHU_TABLE_TOPICS: ${{ secrets.FEISHU_TABLE_TOPICS }}
           FEISHU_TABLE_AVOID: ${{ secrets.FEISHU_TABLE_AVOID }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          SITE_URL: ${{ secrets.SITE_URL }}
         run: |
           if [ -z "$FEISHU_APP_ID" ]; then
             echo "尚未在 GitHub Secrets 配置 FEISHU_APP_ID，跳过同步。"
             exit 0
           fi
           node scripts/sync-feishu.mjs
+          node scripts/check-catalog.mjs
           node scripts/build.mjs
 
-      - name: Commit updated catalog (triggers Cloudflare Pages auto-deploy)
+      - name: Commit updated catalog & assets (triggers Cloudflare Pages auto-deploy only on real change)
         run: |
           git config user.name "liwujian-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add src/data/catalog.json public functions/_data
+          git add src/ public/ functions/_data/
           if git diff --staged --quiet; then
-            echo "飞书表格内容无变化，无需重新发布。"
+            echo "✓ 飞书表格内容无实质变化，无需重新发布。"
           else
             git commit -m "chore(data): sync latest catalog from Feishu Bitable"
             git push

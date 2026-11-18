@@ -1,5 +1,5 @@
 // scripts/export-feishu-csv.mjs
-// 将 src/data/catalog.json 导出为 5 张带 UTF-8 BOM 的标准 CSV 表，可直接一键导入飞书多维表格！
+// 将 src/data/catalog.json 导出为 5 张带 UTF-8 BOM 的标准 CSV 表（含优惠提示与口令更新日期列）
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,9 +14,7 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function csvEscape(val) {
   const s = val === null || val === undefined ? '' : String(val);
-  if (/[",\r\n]/.test(s)) {
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
+  if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
   return s;
 }
 
@@ -25,7 +23,6 @@ function writeCsv(filename, headers, rows) {
     headers.map(csvEscape).join(','),
     ...rows.map(r => r.map(csvEscape).join(','))
   ];
-  // Prepend UTF-8 BOM (\uFEFF) so both Feishu Bitable and Windows Excel open Chinese characters cleanly
   fs.writeFileSync(path.join(OUT_DIR, filename), '\uFEFF' + lines.join('\r\n') + '\r\n', 'utf8');
   console.log(`✓ Generated feishu-templates/${filename} (${rows.length} rows)`);
 }
@@ -38,10 +35,12 @@ const prodHeaders = [
   '规格1名称', '规格1数值', '规格2名称', '规格2数值', '规格3名称', '规格3数值',
   '要点1', '要点2', '要点3',
   '适用房间', '筛选标签', '主图链接',
-  '淘宝推广链接', '淘宝参考价', '淘口令',
-  '京东推广链接', '京东参考价',
-  '拼多多推广链接', '拼多多参考价'
+  '淘宝推广链接', '淘宝参考价', '淘宝优惠提示', '淘口令', '口令更新日期',
+  '京东推广链接', '京东参考价', '京东优惠提示',
+  '拼多多推广链接', '拼多多参考价', '拼多多优惠提示'
 ];
+
+const defaultKlDate = (catalog.siteMeta && catalog.siteMeta.updatedAt) || '2026-11-18';
 
 const prodRows = catalog.products.map(p => {
   const tb = (p.channels || []).find(c => c.code === 'tb' || c.p === '淘宝') || {};
@@ -72,9 +71,9 @@ const prodRows = catalog.products.map(p => {
     (p.rooms || []).join(','),
     (p.tags || []).join(','),
     p.img || '',
-    tb.url || '', tb.price || '', tb.kl || '',
-    jd.url || '', jd.price || '',
-    pdd.url || '', pdd.price || ''
+    tb.url || '', tb.price || '', tb.coupon || '', tb.kl || '', tb.kl ? (tb.klUpdatedAt || defaultKlDate) : '',
+    jd.url || '', jd.price || '', jd.coupon || '',
+    pdd.url || '', pdd.price || '', pdd.coupon || ''
   ];
 });
 writeCsv('01_好物主表_products.csv', prodHeaders, prodRows);

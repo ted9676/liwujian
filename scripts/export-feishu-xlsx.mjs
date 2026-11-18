@@ -142,11 +142,12 @@ const sheets = [
       '规格1名称', '规格1数值', '规格2名称', '规格2数值', '规格3名称', '规格3数值',
       '要点1', '要点2', '要点3',
       '适用房间', '筛选标签', '主图链接',
-      '淘宝推广链接', '淘宝参考价', '淘口令',
-      '京东推广链接', '京东参考价',
-      '拼多多推广链接', '拼多多参考价'
+      '淘宝推广链接', '淘宝参考价', '淘宝优惠提示', '淘口令', '口令更新日期',
+      '京东推广链接', '京东参考价', '京东优惠提示',
+      '拼多多推广链接', '拼多多参考价', '拼多多优惠提示'
     ],
     rows: catalog.products.map(p => {
+      const defaultKlDate = (catalog.siteMeta && catalog.siteMeta.updatedAt) || '2026-11-18';
       const tb = (p.channels || []).find(c => c.code === 'tb' || c.p === '淘宝') || {};
       const jd = (p.channels || []).find(c => c.code === 'jd' || c.p === '京东') || {};
       const pdd = (p.channels || []).find(c => c.code === 'pdd' || c.p === '拼多多') || {};
@@ -163,9 +164,9 @@ const sheets = [
         s1[0], s1[1], s2[0], s2[1], s3[0], s3[1],
         pts[0] || '', pts[1] || '', pts[2] || '',
         (p.rooms || []).join(','), (p.tags || []).join(','), p.img || '',
-        tb.url || '', tb.price ?? '', tb.kl || '',
-        jd.url || '', jd.price ?? '',
-        pdd.url || '', pdd.price ?? ''
+        tb.url || '', tb.price ?? '', tb.coupon || '', tb.kl || '', tb.kl ? (tb.klUpdatedAt || defaultKlDate) : '',
+        jd.url || '', jd.price ?? '', jd.coupon || '',
+        pdd.url || '', pdd.price ?? '', pdd.coupon || ''
       ];
     })
   },

@@ -10,8 +10,11 @@
   "scripts": {
     "dev": "node scripts/build.mjs && node scripts/dev-server.mjs",
     "build": "node scripts/build.mjs",
-    "sync:feishu": "node scripts/sync-feishu.mjs && node scripts/build.mjs",
+    "audit": "node scripts/audit-catalog.mjs",
+    "sync:links": "node scripts/sync-affiliate-links.mjs",
+    "sync:feishu": "node scripts/sync-feishu.mjs && node scripts/check-catalog.mjs && node scripts/build.mjs",
     "export:csv": "node scripts/export-feishu-csv.mjs && node scripts/export-feishu-xlsx.mjs",
+    "check": "node scripts/check-catalog.mjs",
     "test": "node scripts/test-prod.mjs"
   }
 }

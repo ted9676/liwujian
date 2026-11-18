@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onRequestGet as handleGo } from '../functions/api/go.js';
 import { onRequestGet as handleShareGet, onRequestPost as handleSharePost } from '../functions/api/share.js';
+import { onRequestGet as handleShortCode } from '../functions/s/[code].js';
 import { onRequestGet as handleStats } from '../functions/api/stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -16,6 +17,7 @@ const PORT = Number(process.env.PORT || 8788);
 // Simple in-memory KV mock for local testing
 const memStore = new Map();
 const localEnv = {
+  __TEST_IMMEDIATE_FLUSH: true,
   LIWUJIAN_KV: {
     async get(k) { return memStore.has(k) ? memStore.get(k) : null; },
     async put(k, v) { memStore.set(k, String(v)); },
@@ -51,10 +53,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const fullUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost:' + PORT}`);
 
-    // Route /api/* to actual Cloudflare Pages Functions
-    if (fullUrl.pathname === '/api/go' && req.method === 'GET') {
-      const webReq = new Request(fullUrl.toString(), { method: 'GET', headers: req.headers });
+    // Route /api/* and /s/:code to actual Cloudflare Pages Functions
+    if (fullUrl.pathname === '/api/go') {
+      const webReq = new Request(fullUrl.toString(), { method: req.method, headers: req.headers });
       const webRes = await handleGo({ request: webReq, env: localEnv, waitUntil: p => Promise.resolve(p) });
+      return sendWebResponse(res, webRes);
+    }
+    if (fullUrl.pathname.startsWith('/s/')) {
+      const code = fullUrl.pathname.slice(3).replace(/\/+$/, '');
+      const webReq = new Request(fullUrl.toString(), { method: 'GET', headers: req.headers });
+      const webRes = await handleShortCode({ params: { code }, request: webReq, env: localEnv });
       return sendWebResponse(res, webRes);
     }
     if (fullUrl.pathname === '/api/stats' && req.method === 'GET') {
@@ -85,8 +93,12 @@ const server = http.createServer(async (req, res) => {
       return res.end('Forbidden');
     }
 
-    const filePath = fs.existsSync(safePath) && fs.statSync(safePath).isFile()
-      ? safePath
+    let candidatePath = safePath;
+    if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isDirectory()) {
+      candidatePath = path.join(candidatePath, 'index.html');
+    }
+    const filePath = fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
+      ? candidatePath
       : path.join(PUB_DIR, 'index.html');
 
     const ext = path.extname(filePath).toLowerCase();
